@@ -7,6 +7,7 @@ import Navbar from '@/components/Navbar';
 import WelcomeToast from '@/components/WelcomeToast';
 import MobileBottomNavigation from '@/components/MobileBottomNavigation';
 import styles from './layout.module.css';
+import { clearClientCache } from '@/lib/clientCache';
 import { supabase } from '@/lib/supabaseClient';
 import { isAdminRole, isPortalRole } from '@/lib/userRoles';
 
@@ -83,6 +84,7 @@ export default function AdminShell({ children, initialUser }) {
     let cancelled = false;
 
     const endInvalidSession = async (token = '') => {
+      clearClientCache();
       const headers = token ? { Authorization: `Bearer ${token}` } : undefined;
       window.localStorage.removeItem('adminUser');
       await fetch('/api/admin/session', {
@@ -206,6 +208,7 @@ export default function AdminShell({ children, initialUser }) {
   const handleLogout = async () => {
     if (loggingOut) return;
     setLoggingOut(true);
+    clearClientCache();
 
     try {
       const { data } = await supabase?.auth.getSession() || {};

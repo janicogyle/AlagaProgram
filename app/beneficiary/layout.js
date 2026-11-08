@@ -14,5 +14,5 @@ export default async function BeneficiaryLayout({ children }) {
     redirect('/login');
   }
 
-  return <BeneficiaryShell>{children}</BeneficiaryShell>;
+  return <BeneficiaryShell residentId={session.residentId}>{children}</BeneficiaryShell>;
 }

@@ -158,6 +158,23 @@ export async function PATCH(request, { params }) {
       );
     }
 
+    // Enforce the same workflow for direct API calls as for the portal buttons.
+    const allowedTransitions = {
+      Pending: ['Approved', 'Rejected'],
+      Resubmitted: ['Approved', 'Rejected'],
+      Approved: ['Released'],
+      Rejected: ['Pending'],
+      Incomplete: ['Pending'],
+      Released: [],
+    };
+    if (status && status !== accessRow.status
+        && !allowedTransitions[accessRow.status]?.includes(status)) {
+      return NextResponse.json(
+        { data: null, error: 'This status change is not allowed. Refresh the request and follow the approval workflow.' },
+        { status: 409 },
+      );
+    }
+
     const update = {};
     if (status) update.status = status;
     if ('decision_remarks' in body) update.decision_remarks = body.decision_remarks || null;
