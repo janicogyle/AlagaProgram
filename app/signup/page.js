@@ -8,6 +8,7 @@ import Input from '../../components/Input';
 import Button from '../../components/Button';
 import Modal from '../../components/Modal';
 import Select from '../../components/Select';
+import { prepareIdPair, prepareSingleUpload, checkedBody } from '@/lib/identityUpload.client.mjs';
 import FileUpload from '../../components/FileUpload';
 import ConstellationBackground from '../../components/ConstellationBackground';
 import LegalContent from '@/components/LegalContent';
@@ -154,6 +155,13 @@ export default function BeneficiarySignupPage() {
   const statusRef = useRef(null);
   const identityUploadRef = useRef('');
   const selfieSectionRef = useRef(null);
+  const idCameraRef = useRef(null);
+  const pendingIdCheck = useRef(null);
+  const ocrRun = useRef(0);
+  useEffect(() => () => {
+    ocrRun.current++;
+    window.clearTimeout(pendingIdCheck.current);
+  }, []);
 
   // Multi-step state
   const [currentStep, setCurrentStep] = useState(1);
@@ -477,6 +485,7 @@ export default function BeneficiarySignupPage() {
 
   const handleChange = (e) => {
     const { name, type, checked, value } = e.target;
+    if (['firstName', 'lastName', 'birthday'].includes(name)) resetOcrVerification();
     const newValue = type === 'checkbox' ? checked : value;
 
     if (name && fieldErrors?.[name]) {
@@ -660,6 +669,9 @@ export default function BeneficiarySignupPage() {
   };
 
   const resetOcrVerification = () => {
+    window.clearTimeout(pendingIdCheck.current);
+    ocrRun.current++;
+    setOcrVerifying(false);
     setOcrError('');
     resetFaceVerification();
     setOcrVerification(null);
@@ -671,7 +683,7 @@ export default function BeneficiarySignupPage() {
     resetOcrVerification();
     if (validIdError) setValidIdError('');
     if (files[0] && validIdBackFiles[0]) {
-      window.setTimeout(() => verifyIdentityOcr(files[0], validIdBackFiles[0]), 0);
+      pendingIdCheck.current = window.setTimeout(() => verifyIdentityOcr(files[0], validIdBackFiles[0]), 0);
     }
   };
 
@@ -680,7 +692,7 @@ export default function BeneficiarySignupPage() {
     resetOcrVerification();
     if (validIdError) setValidIdError('');
     if (files[0] && validIdFrontFiles[0]) {
-      window.setTimeout(() => verifyIdentityOcr(validIdFrontFiles[0], files[0]), 0);
+      pendingIdCheck.current = window.setTimeout(() => verifyIdentityOcr(validIdFrontFiles[0], files[0]), 0);
     }
   };
 
@@ -980,7 +992,7 @@ export default function BeneficiarySignupPage() {
       throw new Error('Please verify your phone number or email in Step 4 before uploading your identity documents.');
     }
     const uploadForm = new FormData();
-    uploadForm.append('file', file);
+    uploadForm.append('file', documentType === 'selfie' ? await prepareSingleUpload(file) : file);
     uploadForm.append('contactNumber', getIdentityUploadReference());
     uploadForm.append('documentType', documentType);
     uploadForm.append('verificationMethod', verificationMethod);
@@ -992,7 +1004,7 @@ export default function BeneficiarySignupPage() {
 
     const uploadResponse = await fetch('/api/account-requests/upload-valid-id', {
       method: 'POST',
-      body: uploadForm,
+      body: await checkedBody(uploadForm),
     });
     const uploadJson = await uploadResponse.json().catch(() => ({}));
     if (!uploadResponse.ok) {
@@ -1016,38 +1028,51 @@ export default function BeneficiarySignupPage() {
 
   const verifyIdentityOcr = async (primaryFile = validIdFrontFiles[0], reverseFile = validIdBackFiles[0]) => {
     if (!primaryFile || !reverseFile || ocrVerifying) return;
+    // Invalidate any pending retake before the selected pair is sent for verification.
+    window.clearTimeout(pendingIdCheck.current);
+    idCameraRef.current?.stop();
+    const run = ++ocrRun.current;
     setOcrVerifying(true);
     setOcrError('');
     setValidIdError('');
     setOcrVerification(null);
     setOcrConfirmed(false);
     try {
+      const [front, back] = await prepareIdPair(primaryFile, reverseFile);
+      if (run !== ocrRun.current) return;
+      // The previews, OCR and later authenticated uploads share the same File objects.
+      if (front !== primaryFile) setValidIdFrontFiles([front]);
+      if (back !== reverseFile) setValidIdBackFiles([back]);
       const ocrForm = new FormData();
-      ocrForm.append('primaryId', primaryFile);
-      ocrForm.append('reverseId', reverseFile);
+      ocrForm.append('primaryId', front);
+      ocrForm.append('reverseId', back);
       ocrForm.append('firstName', form.firstName);
       ocrForm.append('lastName', form.lastName);
       ocrForm.append('birthDate', form.birthday);
 
       const response = await fetch('/api/account-requests/verify-id-ocr', {
         method: 'POST',
-        body: ocrForm,
+        body: await checkedBody(ocrForm),
       });
       const result = await response.json().catch(() => ({}));
-      if (!response.ok) {
-        throw new Error(result.error || 'We could not verify this ID. Retake clearer front and back images.');
+      if (run !== ocrRun.current) return;
+      if (!response.ok || !result.data?.token) {
+        throw new Error(result.error || 'ID verification is unavailable. Try again.');
       }
       setOcrVerification(result.data);
       setOcrConfirmed(true);
       setStatus({ type: 'success', message: 'Identity verified. Continue with the live face selfie.' });
-      window.setTimeout(() => selfieSectionRef.current?.scrollIntoView({ behavior: 'smooth', block: 'start' }), 50);
+      window.setTimeout(() => {
+        if (run === ocrRun.current) selfieSectionRef.current?.scrollIntoView({ behavior: 'smooth', block: 'start' });
+      }, 50);
     } catch (error) {
-      const message = error?.message || 'We could not verify this ID. Retake clearer front and back images.';
+      if (run !== ocrRun.current) return;
+      const message = error?.message || 'ID verification is unavailable. Try again.';
       setOcrError(message);
       setValidIdError(message);
       setStatus({ type: 'error', message });
     } finally {
-      setOcrVerifying(false);
+      if (run === ocrRun.current) setOcrVerifying(false);
     }
   };
   const handleVerifyIdentity = async (capturedSelfieFile = null) => {
@@ -1068,6 +1093,7 @@ export default function BeneficiarySignupPage() {
       return { ok: false };
     }
 
+    idCameraRef.current?.stop();
     setIdentityVerifying(true);
     try {
       const [frontUrl, backUrl, selfieUrl] = await Promise.all([
@@ -1430,7 +1456,7 @@ export default function BeneficiarySignupPage() {
 
       if (representativeValidIdFiles.length > 0) {
         const uploadForm = new FormData();
-        uploadForm.append('file', representativeValidIdFiles[0]);
+        uploadForm.append('file', await prepareSingleUpload(representativeValidIdFiles[0]));
         uploadForm.append('contactNumber', form.contactNumber);
         uploadForm.append('documentType', 'representativeValidId');
         uploadForm.append('verificationMethod', verificationMethod);
@@ -1442,7 +1468,7 @@ export default function BeneficiarySignupPage() {
 
         const uploadResponse = await fetch('/api/account-requests/upload-valid-id', {
           method: 'POST',
-          body: uploadForm,
+          body: await checkedBody(uploadForm),
         });
 
         const uploadJson = await uploadResponse.json().catch(() => ({}));
@@ -2111,20 +2137,23 @@ export default function BeneficiarySignupPage() {
           ))}
         </div>
         <p className={styles.validIdGuideNote}>
-          Front and back images are required. Keep every edge visible and make sure the text and portrait
-          are well-lit and in focus.
+          Both sides are required. Place the ID upright in even light. Keep all four corners in view.
+          Tilt the phone to avoid glare and hold still until the letters are clear.
         </p>
       </div>
       <div className={styles.uploadOwnerHeader}>
         <span className={styles.uploadOwnerBadge}>Beneficiary</span>
         <div>
           <h4 className={styles.uploadOwnerTitle}>Beneficiary Valid ID</h4>
-          <p className={styles.uploadOwnerText}>Take photos or upload images of both sides of the beneficiary&apos;s supported ID.</p>
+          <p className={styles.uploadOwnerText}>Take a photo or upload each side. We check the ID automatically as soon as both images are selected.</p>
         </div>
       </div>
       <div className={styles.validIdRow}>
         <FileUpload
           label="Front side of valid ID"
+          registrationIdSide="front"
+          idCameraRef={idCameraRef}
+          verificationBusy={ocrVerifying || identityVerifying}
           documentType="validIdImage"
           multiple={false}
           files={validIdFrontFiles}
@@ -2136,12 +2165,15 @@ export default function BeneficiarySignupPage() {
       </div>
       {ocrVerifying && (
         <div className={styles.ocrProgress} role="status">
-          Verifying details...
+          Checking your ID. You can review both photos while you wait.
         </div>
       )}
       <div className={styles.validIdRow}>
         <FileUpload
           label="Back side of valid ID"
+          registrationIdSide="back"
+          idCameraRef={idCameraRef}
+          verificationBusy={ocrVerifying || identityVerifying}
           documentType="validIdImage"
           multiple={false}
           files={validIdBackFiles}
@@ -2335,7 +2367,7 @@ export default function BeneficiarySignupPage() {
           <div className={styles.reviewGroup}>
             <div className={styles.reviewGroupHeader}>
               <h4 className={styles.reviewGroupTitle}>Account Information</h4>
-              <button type="button" className={styles.reviewEditBtn} onClick={() => goToStep(5)}>
+              <button type="button" className={styles.reviewEditBtn} onClick={() => goToStep(4)}>
                 Edit
               </button>
             </div>
@@ -2379,7 +2411,7 @@ export default function BeneficiarySignupPage() {
           <div className={styles.reviewGroup}>
             <div className={styles.reviewGroupHeader}>
               <h4 className={styles.reviewGroupTitle}>Uploaded Documents</h4>
-              <button type="button" className={styles.reviewEditBtn} onClick={() => goToStep(4)}>
+              <button type="button" className={styles.reviewEditBtn} onClick={() => goToStep(5)}>
                 Edit
               </button>
             </div>
@@ -2466,8 +2498,8 @@ export default function BeneficiarySignupPage() {
       case 1: return renderStep1();
       case 2: return renderStep2();
       case 3: return renderStep3();
-      case 5: return renderStep5();
       case 4: return renderStep4();
+      case 5: return renderStep5();
       case 6: return renderReviewStep();
       default: return null;
     }

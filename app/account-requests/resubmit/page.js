@@ -6,6 +6,7 @@ import Card from '@/components/Card';
 import Input from '@/components/Input';
 import Button from '@/components/Button';
 import Select from '@/components/Select';
+import { prepareIdPair, prepareSingleUpload, checkedBody } from '@/lib/identityUpload.client.mjs';
 import FileUpload from '@/components/FileUpload';
 import SectionHeader from '@/components/SectionHeader';
 import {
@@ -295,12 +296,12 @@ function ResubmitAccountRequestPageContent() {
   const uploadIdentityFile = async (file, documentType) => {
     const uploadForm = new FormData();
     uploadForm.append('token', token);
-    uploadForm.append('file', file);
+    uploadForm.append('file', documentType === 'selfie' ? await prepareSingleUpload(file) : file);
     uploadForm.append('documentType', documentType);
 
     const uploadResponse = await fetch('/api/account-requests/resubmission/upload-valid-id', {
       method: 'POST',
-      body: uploadForm,
+      body: await checkedBody(uploadForm),
     });
     const uploadJson = await uploadResponse.json().catch(() => ({}));
     if (!uploadResponse.ok) throw new Error(uploadJson.error || 'Identity document upload failed.');
@@ -318,23 +319,17 @@ function ResubmitAccountRequestPageContent() {
     setExistingSelfie('');
     setValidIdError('');
     try {
-      const toFile = async (file, url, name) => {
-        if (file) return file;
-        if (!url) throw new Error(VALID_ID_BOTH_SIDES_ERROR);
-        const response = await fetch(url);
-        if (!response.ok) throw new Error('Unable to load the attached ID. Please upload it again.');
-        const blob = await response.blob();
-        return new File([blob], name, { type: blob.type });
-      };
-      const [front, back] = await Promise.all([
-        toFile(validIdFrontFiles[0], existingValidIdFront, 'front.jpg'),
-        toFile(validIdBackFiles[0], existingValidIdBack, 'back.jpg'),
-      ]);
+      const [front, back] = await prepareIdPair(validIdFrontFiles[0], validIdBackFiles[0]);
+      if ((!front && !existingValidIdFront) || (!back && !existingValidIdBack)) throw new Error(VALID_ID_BOTH_SIDES_ERROR);
+      if (front && front !== validIdFrontFiles[0]) setValidIdFrontFiles([front]);
+      if (back && back !== validIdBackFiles[0]) setValidIdBackFiles([back]);
       const data = new FormData();
-      data.append('primaryId', front); data.append('reverseId', back);
+      if (front) data.append('primaryId', front);
+      if (back) data.append('reverseId', back);
+      if (!front || !back) data.append('resubmissionToken', token);
       data.append('firstName', form.firstName); data.append('lastName', form.lastName); data.append('birthDate', form.birthday);
-      const response = await fetch('/api/account-requests/verify-id-ocr', { method: 'POST', body: data });
-      const result = await response.json();
+      const response = await fetch('/api/account-requests/verify-id-ocr', { method: 'POST', body: await checkedBody(data) });
+      const result = await response.json().catch(() => ({}));
       if (!response.ok || !result.data?.token) throw new Error(result.error || 'Unable to verify ID details.');
       setOcrVerification(result.data);
       setStatus({ type: 'success', message: 'ID details verified. Capture a live selfie below.' });
@@ -426,7 +421,7 @@ function ResubmitAccountRequestPageContent() {
 
   const handleSubmit = async (event) => {
     event.preventDefault();
-    if (submitting) return;
+    if (submitting || ocrVerifying || identityVerifying || resubmissionComplete) return;
 
     const validationError = validateForm();
     if (validationError) {
@@ -456,12 +451,12 @@ function ResubmitAccountRequestPageContent() {
       if (representativeValidIdFiles.length > 0) {
         const uploadForm = new FormData();
         uploadForm.append('token', token);
-        uploadForm.append('file', representativeValidIdFiles[0]);
+        uploadForm.append('file', await prepareSingleUpload(representativeValidIdFiles[0]));
         uploadForm.append('documentType', 'representativeValidId');
 
         const uploadResponse = await fetch('/api/account-requests/resubmission/upload-valid-id', {
           method: 'POST',
-          body: uploadForm,
+          body: await checkedBody(uploadForm),
         });
         const uploadJson = await uploadResponse.json().catch(() => ({}));
         if (!uploadResponse.ok) {

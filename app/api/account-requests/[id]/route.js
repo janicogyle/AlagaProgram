@@ -3,6 +3,7 @@ import { supabase, supabaseAdmin } from '@/lib/supabaseClient';
 import { requireAdmin } from '@/lib/apiAuth';
 import { createOrUpdateResident } from '@/lib/residents';
 import {
+  getAccountResubmissionSmsSetupError,
   sendAccountResubmissionSms,
   sendAccountStatusSms,
 } from '@/lib/smsNotify.server';
@@ -242,6 +243,13 @@ async function createAndSendResubmissionLink({
     accountRequest?.verification_method === 'email' &&
     accountRequest?.email_verified === true &&
     accountRequest?.email;
+  const useSms = !useEmail && accountRequest?.contact_verified === true;
+  const smsSetupError = useSms ? getAccountResubmissionSmsSetupError() : null;
+  if (smsSetupError) {
+    const error = new Error(smsSetupError);
+    error.code = 'RESUBMISSION_SMS_NOT_CONFIGURED';
+    throw error;
+  }
 
   const resubmissionCode = createAccountResubmissionCode();
   const now = new Date().toISOString();
@@ -273,7 +281,7 @@ async function createAndSendResubmissionLink({
         notes: data?.notes || notes || accountRequest?.notes,
         resubmissionCode,
       })
-    : accountRequest?.contact_verified === true
+    : useSms
     ? await sendAccountResubmissionSms({
         contactNumber: accountRequest?.contact_number,
         notes: data?.notes || notes || accountRequest?.notes,
@@ -815,7 +823,7 @@ export async function POST(request, { params }) {
         auth,
         {
           action: 'Marked account request incomplete',
-          message: result.notification?.ok
+          message: result.notification?.ok && !result.notification.devMode
             ? 'Signup request marked incomplete and resubmission code sent.'
             : 'Signup request marked incomplete and resubmission code generated, but the notification was not sent.',
           entity_type: 'account_request',
