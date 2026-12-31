@@ -6,6 +6,7 @@ import { useRouter } from 'next/navigation';
 import styles from '../login/login.module.css';
 import { UnifiedLoginForm, Modal, Button } from '@/components';
 import ConstellationBackground from '@/components/ConstellationBackground';
+import { clearClientCache } from '@/lib/clientCache';
 import { supabase } from '@/lib/supabaseClient';
 
 const philippinesFloatingDateFormatter = new Intl.DateTimeFormat('en-PH', {
@@ -37,6 +38,7 @@ export default function AdminLoginPage() {
   };
 
   const clearPreviousPortalSession = async () => {
+    clearClientCache();
     await fetch('/api/admin/session', {
       method: 'DELETE',
       credentials: 'include',

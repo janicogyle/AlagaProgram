@@ -3,8 +3,8 @@
 import { useEffect, useRef, useState } from 'react';
 import Link from 'next/link';
 import { realtimeHelpers, supabase } from '@/lib/supabaseClient';
-import { clearClientCachePrefix, getClientCache, setClientCache } from '@/lib/clientCache';
-import { formatSmsNotificationResult } from '@/lib/smsTemplates';
+import { clearClientCachePrefix, getClientCache, getAdminCacheKey, setClientCache } from '@/lib/clientCache';
+import { formatDeliveryResult } from '@/lib/smsTemplates';
 import {
   buildRequirementsMap,
   getLocalRequirementsMap,
@@ -32,7 +32,7 @@ import styles from './page.module.css';
 // Shape in state: { id, controlNo, requester, requesterContact, beneficiary, beneficiaryContact, type, amount, rawAmount, status, date, processedBy }
 const REQUESTS_CACHE_MAX_AGE = 15_000;
 const getRequestsCacheKey = ({ requirementsByType, page, pageSize }) =>
-  `admin-assistance-requests:${page}:${pageSize}:${Object.keys(requirementsByType || {}).sort().join('|')}`;
+  getAdminCacheKey(`admin-assistance-requests:${page}:${pageSize}:${Object.keys(requirementsByType || {}).sort().join('|')}`);
 
 const typeOptions = [
   { value: '', label: 'All Types' },
@@ -873,10 +873,10 @@ export default function RequestsPage() {
                 : 'marked as released';
 
       setStatus({
-        type: result.sms?.ok === false && !result.sms?.skipped ? 'error' : 'success',
+        type: result.notification?.ok === false ? 'error' : 'success',
         message:
           `Request ${selectedRequest.requestControlNo || selectedRequest.controlNo} has been ${actionLabel}.` +
-          formatSmsNotificationResult(result.sms),
+          formatDeliveryResult(result.notification || (result.sms ? { ...result.sms, channel: 'sms' } : null)),
       });
 
       if (result.sms?.ok === false && !result.sms?.skipped) {

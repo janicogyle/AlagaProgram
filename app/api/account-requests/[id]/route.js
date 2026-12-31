@@ -72,6 +72,9 @@ async function fetchAccountRequestWithRetry(db, requestId) {
     'middle_name',
     'last_name',
     'email',
+    'verification_method',
+    'contact_verified',
+    'email_verified',
     'birthday',
     'age',
     'birthplace',
@@ -240,7 +243,8 @@ async function createAndSendResubmissionLink({
     accountRequest?.verification_method === 'email' &&
     accountRequest?.email_verified === true &&
     accountRequest?.email;
-  const smsSetupError = useEmail ? null : getAccountResubmissionSmsSetupError();
+  const useSms = !useEmail && accountRequest?.contact_verified === true;
+  const smsSetupError = useSms ? getAccountResubmissionSmsSetupError() : null;
   if (smsSetupError) {
     const error = new Error(smsSetupError);
     error.code = 'RESUBMISSION_SMS_NOT_CONFIGURED';
@@ -277,15 +281,17 @@ async function createAndSendResubmissionLink({
         notes: data?.notes || notes || accountRequest?.notes,
         resubmissionCode,
       })
-    : await sendAccountResubmissionSms({
+    : useSms
+    ? await sendAccountResubmissionSms({
         contactNumber: accountRequest?.contact_number,
         notes: data?.notes || notes || accountRequest?.notes,
         requestId,
         resubmissionCode,
-      });
+      })
+    : { ok: false, skipped: true, error: 'No verified notification channel is available.' };
 
   let responseData = data;
-  if (notification?.ok) {
+  if (notification?.ok && !notification.devMode) {
     const { data: sentData, error: sentError } = await db
       .from('account_requests')
       .update({ resubmission_sent_at: now })
@@ -578,7 +584,9 @@ export async function POST(request, { params }) {
       if (!accountRequest.valid_id_front_url || !accountRequest.valid_id_back_url) {
         return NextResponse.json({ data: null, error: VALID_ID_BOTH_SIDES_ERROR }, { status: 409 });
       }
-      if (!accountRequest.selfie_url || accountRequest.face_verification_status !== 'passed') {
+      // Manual-review submissions are resolved by the authorized staff approval.
+      // Keep the original automated result for the audit trail.
+      if (!accountRequest.selfie_url || !['passed', 'manual_review'].includes(accountRequest.face_verification_status)) {
         return NextResponse.json({ data: null, error: FACE_VERIFICATION_FAILED_ERROR }, { status: 409 });
       }
 
@@ -777,7 +785,9 @@ export async function POST(request, { params }) {
         auth,
         {
           action: 'Approved account request',
-          message: 'Signup request approved and beneficiary account activated.',
+          message: accountRequest.face_verification_status === 'manual_review'
+            ? 'Signup request approved after manual identity review and beneficiary account activated.'
+            : 'Signup request approved and beneficiary account activated.',
           entity_type: 'account_request',
           entity_id: data?.id || requestId,
           reference_number: accountRequest?.contact_number || requestId,
@@ -813,7 +823,7 @@ export async function POST(request, { params }) {
         auth,
         {
           action: 'Marked account request incomplete',
-          message: result.notification?.ok
+          message: result.notification?.ok && !result.notification.devMode
             ? 'Signup request marked incomplete and resubmission code sent.'
             : 'Signup request marked incomplete and resubmission code generated, but the notification was not sent.',
           entity_type: 'account_request',

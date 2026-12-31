@@ -1,5 +1,7 @@
 'use client';
 
+import { useBeneficiaryResidentId } from '@/lib/beneficiaryIdentity.client';
+
 import { useCallback, useEffect, useState } from 'react';
 import PageHeader from '../../../components/PageHeader';
 import KpiCard from '../../../components/KpiCard';
@@ -72,6 +74,7 @@ const columns = [
 ];
 
 export default function BeneficiaryDashboardPage() {
+  const sessionResidentId = useBeneficiaryResidentId();
   const [beneficiaryName, setBeneficiaryName] = useState('');
   const [requests, setRequests] = useState([]);
   const [loading, setLoading] = useState(true);
@@ -105,7 +108,7 @@ export default function BeneficiaryDashboardPage() {
       let storedName = '';
 
       if (typeof window !== 'undefined') {
-        residentId = window.localStorage.getItem('beneficiaryResidentId');
+        residentId = sessionResidentId;
         storedName = window.localStorage.getItem('beneficiaryName') || '';
       }
 
@@ -158,11 +161,11 @@ export default function BeneficiaryDashboardPage() {
     } finally {
       if (!silent && !usedCachedData) setLoading(false);
     }
-  }, [openAlert]);
+  }, [openAlert, sessionResidentId]);
 
   useEffect(() => {
     loadDashboard();
-  }, [loadDashboard]);
+  }, [loadDashboard, sessionResidentId]);
 
   useEffect(() => {
     let cancelled = false;
@@ -199,7 +202,7 @@ export default function BeneficiaryDashboardPage() {
 
   useEffect(() => {
     if (typeof window === 'undefined') return undefined;
-    const residentId = window.localStorage.getItem('beneficiaryResidentId');
+    const residentId = sessionResidentId;
     if (!residentId) return undefined;
 
     const refresh = () => {
@@ -213,7 +216,7 @@ export default function BeneficiaryDashboardPage() {
       window.clearInterval(interval);
       window.removeEventListener('focus', refresh);
     };
-  }, [loadDashboard]);
+  }, [loadDashboard, sessionResidentId]);
 
   const isActiveStatus = isActiveRequestStatus;
   const isCompletedStatus = (status) => status === 'Released';

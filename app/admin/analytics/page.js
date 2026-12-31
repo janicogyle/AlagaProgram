@@ -10,7 +10,7 @@ import Table from '@/components/Table';
 import Badge from '@/components/Badge';
 import styles from './page.module.css';
 import { supabase } from '@/lib/supabaseClient';
-import { deleteClientCache, getClientCache, setClientCache } from '@/lib/clientCache';
+import { deleteClientCache, getClientCache, getAdminCacheKey, setClientCache } from '@/lib/clientCache';
 
 const MONTH_LABELS = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
 const ANALYTICS_CACHE_MAX_AGE = 60_000;
@@ -162,7 +162,8 @@ export default function AnalyticsPage() {
   }, [fetchData, timePeriod, trendMonth, trendYear]);
 
   const fetchStaffActivity = useCallback(async () => {
-    const cached = getClientCache(STAFF_ACTIVITY_CACHE_KEY, { maxAge: ANALYTICS_CACHE_MAX_AGE });
+    const cacheKey = getAdminCacheKey(STAFF_ACTIVITY_CACHE_KEY);
+    const cached = getClientCache(cacheKey, { maxAge: ANALYTICS_CACHE_MAX_AGE });
     const hasCachedData = !!cached;
 
     if (cached) {
@@ -180,7 +181,7 @@ export default function AnalyticsPage() {
           const user = raw ? JSON.parse(raw) : null;
           if (user?.role && user.role !== 'Admin') {
             setStaffActivity([]);
-            setClientCache(STAFF_ACTIVITY_CACHE_KEY, []);
+            setClientCache(cacheKey, []);
             return;
           }
         } catch {
@@ -190,7 +191,7 @@ export default function AnalyticsPage() {
 
       if (!supabase) {
         setStaffActivity([]);
-        setClientCache(STAFF_ACTIVITY_CACHE_KEY, []);
+        setClientCache(cacheKey, []);
         return;
       }
 
@@ -198,7 +199,7 @@ export default function AnalyticsPage() {
       const token = sessionData?.session?.access_token;
       if (!token) {
         setStaffActivity([]);
-        setClientCache(STAFF_ACTIVITY_CACHE_KEY, []);
+        setClientCache(cacheKey, []);
         return;
       }
 
@@ -209,20 +210,20 @@ export default function AnalyticsPage() {
       if (res.status === 403) {
         // Not an admin; don’t surface noisy errors.
         setStaffActivity([]);
-        setClientCache(STAFF_ACTIVITY_CACHE_KEY, []);
+        setClientCache(cacheKey, []);
         return;
       }
 
       const json = await res.json().catch(() => ({}));
       if (!res.ok || json?.error) {
         setStaffActivity([]);
-        setClientCache(STAFF_ACTIVITY_CACHE_KEY, []);
+        setClientCache(cacheKey, []);
         return;
       }
 
       const nextStaffActivity = json?.data || [];
       setStaffActivity(nextStaffActivity);
-      setClientCache(STAFF_ACTIVITY_CACHE_KEY, nextStaffActivity);
+      setClientCache(cacheKey, nextStaffActivity);
     } finally {
       if (!hasCachedData) setStaffActivityLoading(false);
     }

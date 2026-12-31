@@ -18,7 +18,7 @@ import {
 } from "@/components";
 import styles from "./page.module.css";
 import { realtimeHelpers, supabase } from '@/lib/supabaseClient';
-import { clearClientCachePrefix, getClientCache, setClientCache } from '@/lib/clientCache';
+import { clearClientCachePrefix, getClientCache, getAdminCacheKey, setClientCache } from '@/lib/clientCache';
 import { getCooldownInfo, parseDateInput } from '@/lib/requestCooldown';
 import {
   buildEligibilityByResidentId,
@@ -56,7 +56,7 @@ const LOCKED_CITIZENSHIP = 'Filipino';
 const SEARCH_DEBOUNCE_MS = 300;
 const RESIDENTS_ELIGIBILITY_CACHE_KEY = 'admin-residents:eligibility';
 const getResidentsCacheKey = ({ page, pageSize, searchTerm, registrationTypeFilter, sectorFilter, qrFilter, sortBy }) =>
-  `admin-residents:list:${page}:${pageSize}:${searchTerm}:${registrationTypeFilter}:${sectorFilter}:${qrFilter}:${sortBy}`;
+  getAdminCacheKey(`admin-residents:list:${page}:${pageSize}:${searchTerm}:${registrationTypeFilter}:${sectorFilter}:${qrFilter}:${sortBy}`);
 const RESIDENTS_CACHE_MAX_AGE = 30_000;
 const RESIDENTS_ELIGIBILITY_CACHE_MAX_AGE = 60_000;
 
@@ -573,6 +573,7 @@ export default function ResidentsPage() {
   };
 
   const fetchResidents = async () => {
+    const eligibilityCacheKey = getAdminCacheKey(RESIDENTS_ELIGIBILITY_CACHE_KEY);
     const cacheKey = getResidentsCacheKey({
       page: pagination.page,
       pageSize: pagination.pageSize,
@@ -583,7 +584,7 @@ export default function ResidentsPage() {
       sortBy,
     });
     const cached = getClientCache(cacheKey, { maxAge: RESIDENTS_CACHE_MAX_AGE });
-    const cachedEligibility = getClientCache(RESIDENTS_ELIGIBILITY_CACHE_KEY, {
+    const cachedEligibility = getClientCache(eligibilityCacheKey, {
       maxAge: RESIDENTS_ELIGIBILITY_CACHE_MAX_AGE,
     });
     const hasCachedData = !!cached;
@@ -667,7 +668,7 @@ export default function ResidentsPage() {
         const { maps, byId } = buildEligibilityByResidentId(requestRows);
         nextEligibilityMaps = maps;
         nextEligibilityByResidentId = byId;
-        setClientCache(RESIDENTS_ELIGIBILITY_CACHE_KEY, {
+        setClientCache(eligibilityCacheKey, {
           eligibilityMaps: nextEligibilityMaps,
           eligibilityByResidentId: nextEligibilityByResidentId,
         });

@@ -1,5 +1,7 @@
 'use client';
 
+import { useBeneficiaryResidentId } from '@/lib/beneficiaryIdentity.client';
+
 import { useState, useEffect } from 'react';
 import { useRouter } from 'next/navigation';
 import PageHeader from '../../../components/PageHeader';
@@ -136,6 +138,7 @@ const normalizeRequirementFiles = (requirementsFilesValue, requirementsUrlsValue
 };
 
 export default function BeneficiaryRequestPage() {
+  const sessionResidentId = useBeneficiaryResidentId();
   const router = useRouter();
   const [controlNumber, setControlNumber] = useState('');
   const [assistanceControlPreview, setAssistanceControlPreview] = useState('');
@@ -305,7 +308,7 @@ export default function BeneficiaryRequestPage() {
       try {
         let residentId = null;
         if (typeof window !== 'undefined') {
-          residentId = window.localStorage.getItem('beneficiaryResidentId');
+          residentId = sessionResidentId;
         }
 
         if (!residentId) {
@@ -336,7 +339,7 @@ export default function BeneficiaryRequestPage() {
     };
 
     loadCooldownInfo();
-  }, [formData.assistanceType, isEditMode, realtimeRefreshKey]);
+  }, [formData.assistanceType, isEditMode, realtimeRefreshKey, sessionResidentId]);
 
   // Auto-fill from beneficiary sign up/profile (still editable)
   useEffect(() => {
@@ -424,7 +427,7 @@ export default function BeneficiaryRequestPage() {
       setIsLoadingEdit(true);
 
       try {
-        const residentId = window.localStorage.getItem('beneficiaryResidentId');
+        const residentId = sessionResidentId;
         if (!residentId) {
           throw new Error('Missing beneficiary identity. Please log in again.');
         }
@@ -627,7 +630,7 @@ export default function BeneficiaryRequestPage() {
     };
 
     void loadEditRequest();
-  }, [requirementsByType]);
+  }, [requirementsByType, sessionResidentId]);
 
   useEffect(() => {
     const loadBudgets = async () => {
@@ -1084,7 +1087,7 @@ export default function BeneficiaryRequestPage() {
       // The API verifies this UI hint against the signed HttpOnly beneficiary session.
       let residentIdForRequest = null;
       if (typeof window !== 'undefined') {
-        residentIdForRequest = window.localStorage.getItem('beneficiaryResidentId');
+        residentIdForRequest = sessionResidentId;
       }
       if (!residentIdForRequest) {
         throw new Error('Missing beneficiary identity. Please log in again.');

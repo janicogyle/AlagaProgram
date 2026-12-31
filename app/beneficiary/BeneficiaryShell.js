@@ -1,5 +1,6 @@
 'use client';
 
+import { BeneficiaryIdentityContext } from '@/lib/beneficiaryIdentity.client';
 import React, { useState, useEffect } from 'react';
 import { useRouter } from 'next/navigation';
 import Sidebar from '../../components/Sidebar';
@@ -48,7 +49,7 @@ function LogoutOverlay() {
   );
 }
 
-export default function BeneficiaryShell({ children }) {
+export default function BeneficiaryShell({ children, residentId }) {
   const router = useRouter();
   const [sidebarOpen, setSidebarOpen] = useState(true);
   const [isMobile, setIsMobile] = useState(false);
@@ -210,7 +211,9 @@ export default function BeneficiaryShell({ children }) {
           hideMenuToggle={isMobile}
           hideActions={isMobile}
         />
-        <main id="main-content" tabIndex={-1} className={styles.pageContent}>{children}</main>
+        <main id="main-content" tabIndex={-1} className={styles.pageContent}>
+          <BeneficiaryIdentityContext.Provider value={residentId}>{children}</BeneficiaryIdentityContext.Provider>
+        </main>
       </div>
       {isMobile && (
         <MobileBottomNavigation

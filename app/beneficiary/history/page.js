@@ -1,5 +1,7 @@
 'use client';
 
+import { useBeneficiaryResidentId } from '@/lib/beneficiaryIdentity.client';
+
 import { useCallback, useEffect, useRef, useState } from 'react';
 import PageHeader from '../../../components/PageHeader';
 import Card from '../../../components/Card';
@@ -105,6 +107,7 @@ const getRequirementDocuments = (request) => {
 const formatCurrency = (amount) => `₱${Number(amount || 0).toLocaleString('en-PH')}`;
 
 export default function BeneficiaryHistoryPage() {
+  const sessionResidentId = useBeneficiaryResidentId();
   const [requests, setRequests] = useState([]);
   const [loading, setLoading] = useState(true);
   const [alertState, setAlertState] = useState({ open: false, title: '', message: '' });
@@ -152,7 +155,7 @@ export default function BeneficiaryHistoryPage() {
       if (!silent) setLoading(true);
       let residentId = null;
       if (typeof window !== 'undefined') {
-        residentId = window.localStorage.getItem('beneficiaryResidentId');
+        residentId = sessionResidentId;
       }
 
       if (!residentId) {
@@ -192,11 +195,11 @@ export default function BeneficiaryHistoryPage() {
     } finally {
       if (!silent) setLoading(false);
     }
-  }, [openAlert]);
+  }, [openAlert, sessionResidentId]);
 
   useEffect(() => {
     loadRequests();
-  }, [loadRequests]);
+  }, [loadRequests, sessionResidentId]);
 
   useEffect(() => {
     if (typeof window === 'undefined') return;
@@ -245,7 +248,7 @@ export default function BeneficiaryHistoryPage() {
 
   useEffect(() => {
     if (typeof window === 'undefined') return undefined;
-    const residentId = window.localStorage.getItem('beneficiaryResidentId');
+    const residentId = sessionResidentId;
     if (!residentId) return undefined;
 
     const refresh = () => loadRequests({ silent: true });
@@ -256,7 +259,7 @@ export default function BeneficiaryHistoryPage() {
       window.clearInterval(interval);
       window.removeEventListener('focus', refresh);
     };
-  }, [loadRequests]);
+  }, [loadRequests, sessionResidentId]);
 
   const tableData = requests.map((r) => ({
     ...r,

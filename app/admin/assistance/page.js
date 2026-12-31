@@ -17,7 +17,7 @@ import {
 } from '@/components';
 import styles from './page.module.css';
 import { realtimeHelpers, supabase } from '@/lib/supabaseClient';
-import { clearClientCachePrefix, getClientCache, setClientCache } from '@/lib/clientCache';
+import { clearClientCachePrefix, getClientCache, getAdminCacheKey, setClientCache } from '@/lib/clientCache';
 import { useDebouncedValue } from '@/lib/useDebouncedValue';
 import {
   buildRequirementsMap,
@@ -118,7 +118,8 @@ export default function AssistancePage() {
 
   useEffect(() => {
     const loadAssistance = async () => {
-      const cached = getClientCache(ASSISTANCE_RECORDS_CACHE_KEY, { maxAge: ASSISTANCE_RECORDS_CACHE_MAX_AGE });
+      const cacheKey = getAdminCacheKey(ASSISTANCE_RECORDS_CACHE_KEY);
+      const cached = getClientCache(cacheKey, { maxAge: ASSISTANCE_RECORDS_CACHE_MAX_AGE });
       const hasCachedData = !!cached;
 
       if (cached) {
@@ -188,7 +189,7 @@ export default function AssistancePage() {
         });
 
         setRecords(mapped);
-        setClientCache(ASSISTANCE_RECORDS_CACHE_KEY, mapped);
+        setClientCache(cacheKey, mapped);
       } catch (err) {
         console.error('Failed to load assistance records:', err);
         if (!hasCachedData) setRecords([]);
